@@ -1,6 +1,7 @@
 import math
 import os
 import random
+import re
 import shutil
 import sys
 import time
@@ -11,6 +12,8 @@ TILT = 0.30
 CAM_DIST = 4.0
 MESSAGE = "for you ♥"
 NUM_HEARTS = 18
+NUM_PETALS = 16
+FINALE = "♥ every single one is yours ♥"
 
 WHITE = [244, 248, 251, 254, 255, 231]
 PINK = [125, 162, 168, 205, 211, 218, 225]
@@ -44,6 +47,23 @@ DISC_TYPES = [
 ]
 TULIP_COLORS = [RED, PINK, YELLOW]
 
+# (line typed under the bouquet, flower kind, petal palettes, size).
+# Click / space cycles; first is the default. Rewrite the lines in your own words.
+VARIANTS = [
+    ("sunflowers · because you are my sunshine", "sun", [YELLOW], 1.25),
+    ("lilies · everything is softer with you", "lily", [PINK, WHITE, ORANGE], 1.25),
+    ("red roses · I love you", "rose", [RED], 1.1),
+    ("pink roses · thank you for being you", "rose", [PINK], 1.1),
+    ("white roses · my always", "rose", [WHITE], 1.1),
+    ("yellow roses · my best friend, too", "rose", [YELLOW], 1.1),
+    ("peach roses · you still make me nervous", "rose", [ORANGE], 1.1),
+    ("lavender roses · it was love at first sight", "rose", [PURPLE], 1.1),
+    ("every rose · one color was never enough", "rose",
+     [RED, PINK, WHITE, YELLOW, ORANGE, PURPLE], 1.1),
+    ("wildflowers · I would pick you every time", None, None, 1.0),
+]
+CLICK = re.compile(r"\x1b\[<0;(\d+);(\d+)M| ")
+
 
 def norm(v):
     m = math.sqrt(v[0] ** 2 + v[1] ** 2 + v[2] ** 2) or 1.0
@@ -64,7 +84,8 @@ def add(p, d, k):
     return (p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k)
 
 
-def build_scene():
+def build_scene(variant=0):
+    _, v_kind, v_pals, v_size = VARIANTS[variant]  # line, kind, palettes, size
     rnd = random.Random(21)
     pts = []
     neck = (0.0, -0.12, 0.0)
@@ -91,7 +112,10 @@ def build_scene():
                  base[2] + (neck[2] - base[2]) * t)
             pts.append((p[0], p[1], p[2], axis[0], 0.0, axis[2], GREENS, -0.15, True, None))
 
-        if idx in tulip_slots:
+        if v_kind:
+            flowers.append((pos, v_kind, v_pals[idx % len(v_pals)], DARK_CENTER, 14,
+                            rnd.uniform(0.12, 0.14) * v_size, rnd.uniform(0, 6.28)))
+        elif idx in tulip_slots:
             n_t = len([k for k in tulip_slots if k < idx])
             flowers.append((pos, "tulip", TULIP_COLORS[n_t % len(TULIP_COLORS)], None, 0,
                             0.11, rnd.uniform(0, 6.28)))
@@ -186,6 +210,24 @@ def build_scene():
     return pts, flowers, babies, sparkles
 
 
+def add_burst(bursts, x, y):
+    for _ in range(28):
+        a = random.uniform(0, 6.28)
+        sp = random.uniform(3, 14)
+        bursts.append([x, y, 2 * sp * math.cos(a), sp * math.sin(a) - 5,
+                       random.uniform(0.7, 1.6), random.choice("♥♥♥*+"),
+                       random.choice(HEART_COLORS)])
+
+
+def update_bursts(bursts, dt):
+    for p in bursts:
+        p[0] += p[2] * dt
+        p[1] += p[3] * dt
+        p[3] += 12 * dt
+        p[4] -= dt
+    bursts[:] = [p for p in bursts if p[4] > 0]
+
+
 def update_hearts(hearts, dt):
     while len(hearts) < NUM_HEARTS:
         hearts.append([random.random(), 1.0 + random.random(), random.uniform(0.03, 0.08),
@@ -196,7 +238,52 @@ def update_hearts(hearts, dt):
             h[0], h[1], h[4] = random.random(), 1.0, random.choice(HEART_COLORS)
 
 
-def render(scene, t, cols, rows, hearts):
+def open_input():
+    """Returns (poll, restore). poll() gives pending raw input without blocking."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            k = ctypes.windll.kernel32
+            k.GetStdHandle.restype = ctypes.c_void_p
+            h = ctypes.c_void_p(k.GetStdHandle(-10))
+            old = ctypes.c_ulong()
+            if not k.GetConsoleMode(h, ctypes.byref(old)):
+                raise OSError
+            # VT input on (mouse reports), quick-edit off (it swallows clicks)
+            k.SetConsoleMode(h, (old.value | 0x200 | 0x80) & ~0x40)
+
+            def poll():
+                s = ""
+                while msvcrt.kbhit():
+                    s += msvcrt.getwch()
+                return s
+
+            return poll, lambda: k.SetConsoleMode(h, old)
+
+        import select
+        import termios
+        import tty
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        tty.setcbreak(fd)
+
+        def poll():
+            s = ""
+            while select.select([fd], [], [], 0)[0]:
+                s += os.read(fd, 1024).decode(errors="ignore")
+            return s
+
+        return poll, lambda: termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    except Exception:
+        return (lambda: ""), (lambda: None)
+
+
+def render(scene, t, cols, rows, hearts, variant=0, tb=99.0, bursts=(), finale=None, hint=False):
+    """tb = seconds since the current flowers started blooming, finale = time the heart appeared."""
+    line, _, v_pals, _ = VARIANTS[variant]
+    v_pals = v_pals or [PINK, YELLOW, PURPLE]
+    grow = -0.55 + t * 0.8  # the bouquet rises from the stems up when it starts
     pts, flowers, babies, sparkles = scene
     chars = [[" "] * cols for _ in range(rows)]
     colors = [[0] * cols for _ in range(rows)]
@@ -240,7 +327,27 @@ def render(scene, t, cols, rows, hearts):
         col = int((x + 0.015 * math.sin(t * 1.2 + phase)) * cols) % cols
         plot(col, int(y * view_rows), -50, "♥", color)
 
+    # petals of the current flower drifting down
+    for i in range(NUM_PETALS):
+        fall = (t * (0.05 + 0.03 * (i * 7 % 5) / 4) + i * 0.618) % 1.0
+        px = (i * 0.381 + 0.03 * math.sin(t * 0.9 + i)) % 1.0
+        plot(int(px * cols), int(fall * view_rows), -49, ",'`"[i % 3], v_pals[i % len(v_pals)][-2])
+
+    # the secret ending: a beating heart drawn around the bouquet
+    if finale is not None:
+        n = 150
+        hs = min((view_rows - 2) / 30, (cols - 4) / 66)
+        hs *= 1 + 0.05 * max(0.0, math.sin(t * 5)) ** 6
+        for j in range(int(n * min(1.0, (t - finale) / 2.5))):
+            a = j / n * 2 * math.pi
+            hx = 16 * math.sin(a) ** 3
+            hy = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+            plot(int(cx + hx * hs * 2), int(view_rows / 2 - (hy + 2.5) * hs), -40, "♥",
+                 MSG_COLORS[(j + int(t * 8)) % len(MSG_COLORS)])
+
     for x, y, z, nx, ny, nz, pal, tone, two_sided, override in pts:
+        if y > grow:
+            continue
         col, row, zt = project(x, y, z)
         nxr = nx * ca - nz * sa
         nzr = nx * sa + nz * ca
@@ -257,7 +364,12 @@ def render(scene, t, cols, rows, hearts):
             ch = override or SHADE[int(b * len(SHADE))]
         plot(col, row, zt, ch, pal[int(b * len(pal))])
 
-    for (x, y, z), kind, pal, cpal, n_pet, R, seed in flowers:
+    for i, ((x, y, z), kind, pal, cpal, n_pet, R, seed) in enumerate(flowers):
+        g = (tb - 0.13 * i) / 0.6  # flowers pop open one after another
+        if g <= 0.02:
+            continue
+        if g < 1:
+            R *= 1 + 2.7 * (g - 1) ** 3 + 1.7 * (g - 1) ** 2
         fx, fy, zt, f = project_f(x, y, z)
         rx, ry = R * f * sx_scale, R * f * scale
         dim = -0.4 * (1 - min(1.0, max(0.0, (zt + 0.6) / 1.2)))
@@ -266,17 +378,47 @@ def render(scene, t, cols, rows, hearts):
             dy = (row + 0.5 - fy) / ry
             for col in range(int(fx - rx) - 1, int(fx + rx) + 2):
                 dx = (col + 0.5 - fx) / rx
-                if kind == "disc":
+                if kind == "rose":
+                    s = math.sqrt(dx * dx + dy * dy)
+                    ph = math.atan2(dy, dx) + rot
+                    if s > 0.9 + 0.1 * abs(math.cos(2.5 * ph)):
+                        continue
+                    # spiral: each turn is a petal layer, dark at the crease, light at the lip
+                    fr = (s * 2.3 - ph / (2 * math.pi)) % 1.0
+                    b = 0.3 + 0.6 * fr - 0.15 * dx - 0.2 * dy + dim - (0.2 if s < 0.14 else 0.0)
+                    b = min(0.999, max(0.0, b))
+                    plot(col, row, zt + 0.04 * (1 - s),
+                         PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
+                elif kind == "lily":
                     s = math.sqrt(dx * dx + dy * dy)
                     if s > 1.0:
                         continue
-                    if s < 0.3:
+                    c = abs(math.cos(3 * (math.atan2(dy, dx) + rot)))
+                    if s < 0.12:
+                        plot(col, row, zt + 0.06, "o", 190)
+                        continue
+                    if c < 0.35 and 0.2 < s < 0.42:
+                        plot(col, row, zt + 0.06, "'", 208)
+                        continue
+                    if s > 0.18 + 0.82 * c ** 1.5:
+                        continue
+                    stripe = -0.3 if c > 0.95 and s < 0.8 else 0.0
+                    b = 0.72 - 0.2 * dx - 0.25 * dy + stripe + dim
+                    b = min(0.999, max(0.0, b))
+                    plot(col, row, zt + 0.04 * (1 - s),
+                         PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
+                elif kind in ("disc", "sun"):
+                    core = 0.42 if kind == "sun" else 0.3
+                    s = math.sqrt(dx * dx + dy * dy)
+                    if s > 1.0:
+                        continue
+                    if s < core:
                         b = 0.55 - 0.35 * dx - 0.35 * dy + dim
                         b = min(0.999, max(0.0, b))
-                        plot(col, row, zt + 0.06, "@" if s < 0.17 else "o", cpal[int(b * len(cpal))])
+                        plot(col, row, zt + 0.06, "@" if s < core * 0.57 else "o", cpal[int(b * len(cpal))])
                         continue
                     ph = math.atan2(dy, dx)
-                    reach = 0.32 + 0.68 * abs(math.cos(n_pet * (ph + rot) / 2)) ** 0.7
+                    reach = core + 0.02 + (0.98 - core) * abs(math.cos(n_pet * (ph + rot) / 2)) ** 0.7
                     if s > reach:
                         continue
                     edge = -0.22 if s > reach - 0.14 else 0.0
@@ -301,6 +443,8 @@ def render(scene, t, cols, rows, hearts):
                          PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
 
     for x, y, z, phase in babies:
+        if y > grow:
+            continue
         col, row, zt = project(x, y, z)
         star = math.sin(t * 2 + phase) > 0.6
         plot(col, row, zt + 0.02, "*" if star else "·", 231 if star else 255)
@@ -315,6 +459,9 @@ def render(scene, t, cols, rows, hearts):
         elif tw > 0.0:
             plot(col, row, zt, "·", 218)
 
+    for x, y, _, _, life, ch, color in bursts:
+        plot(int(x), int(y), 60, ch if life > 0.3 else "·", color)
+
     mrow = rows - 2
     start = max(0, (cols - len(MESSAGE)) // 2)
     shift = int(t * 6)
@@ -322,12 +469,18 @@ def render(scene, t, cols, rows, hearts):
         if start + i < cols:
             chars[mrow][start + i] = ch
             colors[mrow][start + i] = MSG_COLORS[(i + shift) % len(MSG_COLORS)]
-    hint = "@alishsharma on tiktok!"
-    hstart = max(0, (cols - len(hint)) // 2)
-    for i, ch in enumerate(hint):
+    # the flower's own line, typed out letter by letter in its color
+    hstart = max(0, (cols - len(line)) // 2)
+    for i, ch in enumerate(line[:max(0, int(tb * 24))]):
         if hstart + i < cols:
             chars[rows - 1][hstart + i] = ch
-            colors[rows - 1][hstart + i] = 238
+            colors[rows - 1][hstart + i] = v_pals[0][-2]
+    top = FINALE if finale is not None else "click the flowers" if hint and t > 3.5 else ""
+    tstart = max(0, (cols - len(top)) // 2)
+    for i, ch in enumerate(top):
+        if tstart + i < cols:
+            chars[0][tstart + i] = ch
+            colors[0][tstart + i] = MSG_COLORS[(i + shift) % len(MSG_COLORS)] if finale is not None else 240
 
     lines = []
     for r in range(rows):
@@ -345,6 +498,9 @@ def render(scene, t, cols, rows, hearts):
 
 
 def main():
+    global MESSAGE
+    if len(sys.argv) > 1:  # python bouquet3d.py Her Name
+        MESSAGE = f"for {' '.join(sys.argv[1:])} ♥"
     if os.name == "nt":
         os.system("")
     try:
@@ -352,10 +508,14 @@ def main():
     except Exception:
         pass
 
-    scene = build_scene()
-    hearts = []
-    sys.stdout.write("\033[?25l\033[2J")
+    variant = 0
+    scene = build_scene(variant)
+    hearts, bursts = [], []
+    seen, finale, hint = {0}, None, True
+    poll, restore = open_input()
+    sys.stdout.write(f"\033[?1049h\033]0;{MESSAGE}\007\033[?25l\033[2J\033[?1000h\033[?1006h")
     start = last = time.perf_counter()
+    bloom_at = start + 1.3
     last_size = None
     try:
         while True:
@@ -366,8 +526,26 @@ def main():
             if (cols, rows) != last_size:
                 sys.stdout.write("\033[2J")
                 last_size = (cols, rows)
+            keys = poll()
+            if "\x03" in keys:
+                break
+            for m in CLICK.finditer(keys):
+                variant = (variant + 1) % len(VARIANTS)
+                scene = build_scene(variant)
+                seen.add(variant)
+                hint, bloom_at = False, now
+                if m[1]:
+                    add_burst(bursts, int(m[1]) - 1, int(m[2]) - 1)
+                else:
+                    add_burst(bursts, cols // 2, rows // 3)
+                if finale is None and len(seen) == len(VARIANTS):
+                    finale = now - start
+            if finale is not None and now - start - finale > 9:  # the big heart lets go
+                finale, seen = None, {variant}
             update_hearts(hearts, dt)
-            sys.stdout.write(render(scene, now - start, cols, rows, hearts))
+            update_bursts(bursts, dt)
+            sys.stdout.write(render(scene, now - start, cols, rows, hearts, variant,
+                                    now - bloom_at, bursts, finale, hint))
             sys.stdout.flush()
             wait = 1 / FPS - (time.perf_counter() - now)
             if wait > 0:
@@ -375,7 +553,8 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        sys.stdout.write(RESET + "\033[?25h\033[2J\033[H")
+        restore()
+        sys.stdout.write(RESET + "\033[?1006l\033[?1000l\033[?25h\033[?1049l")
         print("\033[38;5;205m♥\033[0m")
 
 
