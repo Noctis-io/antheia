@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0508">
+<title>for Baby ♥</title>
+<meta property="og:title" content="for Baby ♥">
+<meta property="og:description" content="open me">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07040a; }
+  body { background: radial-gradient(ellipse at 50% 45%, #1d0d18 0%, #0b0610 55%, #040206 100%); }
+  canvas {
+    display: block; width: 100vw; height: 100vh; height: 100dvh;
+    touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+
+const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+const NAME = (params.get('name') || 'Baby').slice(0, 24);   // or open  ...?name=Someone
+
+// typed one at a time on the dark screen before the heart appears
+const INTRO = [
+  `hi ${NAME}`,
+  'real flowers only last a week',
+  "so I made you some that won't",
+];
+const TAP_HINT = 'tap the heart';
+const MESSAGE = `for ${NAME} ♥`;
+const FINALE = '♥ every single one is yours ♥';
+const FLOWER_HINT = 'tap the flowers';
+
+const FPS = 30, SPIN_SPEED = 0.6, TILT = 0.30, CAM_DIST = 4.0;
+const NUM_HEARTS = 18, NUM_PETALS = 16, NUM_STARS = 46;
+// ──────────────────────────────────────────
+
+const WHITE = [244, 248, 251, 254, 255, 231];
+const PINK = [125, 162, 168, 205, 211, 218, 225];
+const RED = [52, 88, 124, 160, 196, 203];
+const PURPLE = [54, 91, 97, 134, 140, 183];
+const YELLOW = [136, 178, 214, 220, 226, 229];
+const ORANGE = [130, 166, 202, 208, 214, 216];
+const GOLD_CENTER = [94, 136, 178, 214, 220];
+const DARK_CENTER = [52, 58, 94, 130, 136];
+const GREENS = [22, 28, 28, 34, 35, 71, 77, 114];
+const PAPER = [101, 144, 187, 223, 230, 231];
+const RIBBON = [88, 125, 161, 197, 204, 211];
+const HEART_COLORS = [161, 197, 204, 205, 211, 218];
+const HEART_PAL = [52, 88, 125, 161, 197, 204, 211, 218, 225];
+const MSG_COLORS = [161, 168, 205, 211, 218, 225, 218, 211, 205, 168];
+const SHADE = '.:-=+*%@';
+const PETAL_SHADE = '+*#%';
+const HEART = '♥\uFE0E';           // FE0E keeps phones from turning it into an emoji
+const PIVOT_Y = 0.2;
+
+const DISC_TYPES = [
+  [WHITE, GOLD_CENTER, 13], [PINK, GOLD_CENTER, 8], [RED, DARK_CENTER, 6],
+  [PURPLE, GOLD_CENTER, 7], [YELLOW, DARK_CENTER, 12], [ORANGE, DARK_CENTER, 9],
+];
+const TULIP_COLORS = [RED, PINK, YELLOW];
+
+// [line typed under the bouquet, flower kind, petal palettes, size] — first one shows first
+const VARIANTS = [
+  ['sunflowers · because you are my sunshine', 'sun', [YELLOW], 1.25],
+  ['lilies · everything is softer with you', 'lily', [PINK, WHITE, ORANGE], 1.25],
+  ['red roses · I love you', 'rose', [RED], 1.1],
+  ['pink roses · thank you for being you', 'rose', [PINK], 1.1],
+  ['white roses · my always', 'rose', [WHITE], 1.1],
+  ['yellow roses · my best friend, too', 'rose', [YELLOW], 1.1],
+  ['peach roses · you still make me nervous', 'rose', [ORANGE], 1.1],
+  ['lavender roses · it was love at first sight', 'rose', [PURPLE], 1.1],
+  ['every rose · one color was never enough', 'rose', [RED, PINK, WHITE, YELLOW, ORANGE, PURPLE], 1.1],
+  ['wildflowers · I would pick you every time', null, null, 1.0],
+];
+
+// xterm 256-color palette → css
+const XTERM = (() => {
+  const lv = [0, 95, 135, 175, 215, 255], out = [];
+  for (let n = 0; n < 256; n++) {
+    if (n < 16) { out.push('#888'); continue; }
+    if (n < 232) {
+      const k = n - 16;
+      out.push(`rgb(${lv[(k / 36) | 0]},${lv[((k / 6) | 0) % 6]},${lv[k % 6]})`);
+    } else {
+      const g = 8 + 10 * (n - 232);
+      out.push(`rgb(${g},${g},${g})`);
+    }
+  }
+  return out;
+})();
+
+const { sin, cos, sqrt, abs, PI, floor, min, max, atan2 } = Math;
+const clamp01 = v => min(0.999, max(0, v));
+const frac = v => v - floor(v);
+const pick = a => a[(Math.random() * a.length) | 0];
+const rand = (a, b) => a + (b - a) * Math.random();
+const norm = v => { const m = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; return [v[0] / m, v[1] / m, v[2] / m]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const addv = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const _L = norm([-0.45, 0.6, 0.66]);
+const LX = _L[0], LY = _L[1], LZ = _L[2];
+
+// ───────────── the bouquet as 3D points ─────────────
+function buildScene(variant) {
+  const [, vKind, vPals, vSize] = VARIANTS[variant];
+  const rnd = mulberry32(21);
+  const uni = (a, b) => a + (b - a) * rnd();
+  const pts = [];
+  const neck = [0, -0.12, 0];
+
+  const C = [0, 0.12, 0], D = 0.64, N = 10;
+  const golden = PI * (3 - sqrt(5));
+  const heads = [];
+  for (let i = 0; i < N; i++) {
+    const el = (88 - 60 * sqrt(i / (N - 1))) * PI / 180;
+    const az = i * golden;
+    const d = [cos(el) * cos(az), sin(el), cos(el) * sin(az)];
+    heads.push([addv(C, d, D * uni(0.92, 1.05)), norm(d)]);
+  }
+
+  const tulipSlots = [3, 8];
+  const flowers = [];
+  let discI = 0;
+  heads.forEach(([pos, axis], idx) => {
+    const base = addv(pos, axis, -0.03);
+    for (let j = 0; j < 70; j++) {
+      const t = j / 69;
+      pts.push([base[0] + (neck[0] - base[0]) * t, base[1] + (neck[1] - base[1]) * t,
+        base[2] + (neck[2] - base[2]) * t, axis[0], 0, axis[2], GREENS, -0.15, true, null]);
+    }
+    if (vKind) {
+      flowers.push([pos, vKind, vPals[idx % vPals.length], DARK_CENTER, 14,
+        uni(0.12, 0.14) * vSize, uni(0, 6.28)]);
+    } else if (tulipSlots.includes(idx)) {
+      const nT = tulipSlots.filter(k => k < idx).length;
+      flowers.push([pos, 'tulip', TULIP_COLORS[nT % TULIP_COLORS.length], null, 0, 0.11, uni(0, 6.28)]);
+    } else {
+      const [petals, center, nPet] = DISC_TYPES[discI++ % DISC_TYPES.length];
+      flowers.push([pos, 'disc', petals, center, nPet, uni(0.12, 0.14), uni(0, 6.28)]);
+    }
+  });
+
+  // leaves
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.4) / 8 * 2 * PI;
+    const c = cos(a), s = sin(a);
+    const base = [0.26 * c, 0.30, 0.26 * s];
+    const d = norm([c, 0.15, s]);
+    const side = [-s, 0, c];
+    const n = norm(cross(side, d));
+    const L = 0.30, W = 0.07;
+    for (let ti = 0; ti < 32; ti++) {
+      const t = ti / 31;
+      for (let wi = -5; wi <= 5; wi++) {
+        const w = wi / 5, curl = 0.025 * w * w, sw = W * sin(PI * t) * w;
+        pts.push([base[0] + d[0] * L * t + side[0] * sw + n[0] * curl,
+          base[1] + d[1] * L * t - 0.10 * t * t + n[1] * curl,
+          base[2] + d[2] * L * t + side[2] * sw + n[2] * curl,
+          n[0], n[1], n[2], GREENS, wi === 0 ? -0.25 : 0, true, null]);
+      }
+    }
+  }
+
+  // paper wrap
+  const y0 = -0.20, y1 = 0.30, r0 = 0.06, r1 = 0.36;
+  const k = (r1 - r0) / (y1 - y0);
+  const rings = 50;
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1);
+    const r = r0 + (r1 - r0) * t;
+    const count = max(8, floor(170 * r));
+    for (let j = 0; j < count; j++) {
+      const ph = (j + rnd()) / count * 2 * PI;
+      const c = cos(ph), s = sin(ph);
+      let y = y0 + (y1 - y0) * t;
+      if (t > 0.9) y += 0.03 * sin(9 * ph);
+      const fold = 0.3 * (abs(sin(5 * ph)) - 0.6);
+      const nn = norm([c, -k, s]);
+      pts.push([r * c, y, r * s, nn[0], nn[1], nn[2], PAPER, fold, false, null]);
+    }
+  }
+
+  // stem ends below the wrap
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * 2 * PI;
+    const sx = 0.025 * cos(a), sz = 0.025 * sin(a);
+    for (let j = 0; j < 40; j++) {
+      const t = j / 39;
+      pts.push([sx * (1 + 1.2 * t), -0.20 - 0.30 * t, sz * (1 + 1.2 * t),
+        cos(a), 0, sin(a), GREENS, -0.1, true, null]);
+    }
+  }
+
+  // ribbon + bow
+  const by = -0.12;
+  const br = r0 + k * (by - y0) + 0.01;
+  for (let j = 0; j < 90; j++) {
+    const ph = j / 90 * 2 * PI;
+    for (const dy of [-0.012, 0, 0.012]) {
+      pts.push([br * cos(ph), by + dy, br * sin(ph), cos(ph), 0, sin(ph), RIBBON, 0, false, null]);
+    }
+  }
+  const knot = [0, by, br + 0.01];
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 70; j++) {
+      const a = j / 70 * 2 * PI;
+      const lx = side * (0.07 + 0.07 * cos(a));
+      const ly = 0.04 * sin(a) + 0.02 * (0.07 + 0.07 * cos(a)) / 0.14;
+      for (const fill of [1.0, 0.7]) {
+        pts.push([knot[0] + lx * fill, knot[1] + ly * fill, knot[2] + 0.01,
+          side * 0.3, 0.2, 0.93, RIBBON, 0.1, true, null]);
+      }
+    }
+    for (let j = 0; j < 30; j++) {
+      const t = j / 29;
+      pts.push([knot[0] + side * 0.06 * t, knot[1] - 0.15 * t, knot[2] + 0.015,
+        side * 0.2, 0, 0.98, RIBBON, -0.05 + 0.05 * sin(t * 9), true, null]);
+    }
+  }
+  for (const dx of [-0.01, 0, 0.01]) pts.push([dx, by, knot[2] + 0.02, 0, 0, 1, RIBBON, 0.2, true, '@']);
+
+  const babies = [];
+  for (let i = 0; i < 90; i++) {
+    const a = rnd() * 2 * PI, el = uni(0.3, 1.4), rr = uni(0.40, 0.58);
+    babies.push([rr * cos(a) * cos(el), C[1] + rr * sin(el), rr * sin(a) * cos(el), uni(0, 6.28)]);
+  }
+  const sparkles = [];
+  for (let i = 0; i < 30; i++) {
+    const a = rnd() * 2 * PI, rr = uni(0.75, 0.95);
+    sparkles.push([rr * cos(a), uni(-0.3, 1.0), rr * sin(a), uni(0, 6.28), uni(1.5, 4.0)]);
+  }
+  return { pts, flowers, babies, sparkles };
+}
+
+// ───────────── character grid ─────────────
+let cols = 80, rows = 40;
+let gch = [], gco = new Uint8Array(0), gz = new Float32Array(0);
+
+function setGrid(c, r) {
+  cols = c; rows = r;
+  gch = new Array(c * r).fill('');
+  gco = new Uint8Array(c * r);
+  gz = new Float32Array(c * r);
+}
+function clearGrid() { gch.fill(''); gz.fill(-1e9); }
+function plot(col, row, z, ch, color) {
+  if (row < 0 || row >= rows || col < 0 || col >= cols) return;
+  const i = row * cols + col;
+  if (z > gz[i]) { gz[i] = z; gch[i] = ch; gco[i] = color; }
+}
+
+// ───────────── state ─────────────
+let phase = 'intro';
+let introStart = null;          // set on first frame
+let variant = 0, scene = null;
+let bouquetStart = 0, bloomAt = 0;
+let hearts = [], bursts = [], texts = [];
+let seen = new Set([0]), finale = null, hinting = true;
+
+const INTRO_CPS = 13, INTRO_HOLD = 1.7, INTRO_LEAD = 0.7;
+const introEnd = INTRO.reduce((a, l) => a + l.length / INTRO_CPS + INTRO_HOLD, INTRO_LEAD);
+
+function addBurst(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, 6.28), sp = rand(3, 14);
+    bursts.push([x, y, 2 * sp * cos(a), sp * sin(a) - 5, rand(0.7, 1.6), pick([HEART, HEART, HEART, '*', '+']), pick(HEART_COLORS)]);
+  }
+}
+function updateBursts(dt) {
+  for (const p of bursts) { p[0] += p[2] * dt; p[1] += p[3] * dt; p[3] += 12 * dt; p[4] -= dt; }
+  bursts = bursts.filter(p => p[4] > 0);
+}
+function updateHearts(dt) {
+  while (hearts.length < NUM_HEARTS) hearts.push([Math.random(), 1 + Math.random(), rand(0.03, 0.08), rand(0, 6.28), pick(HEART_COLORS)]);
+  for (const h of hearts) {
+    h[1] -= h[2] * dt;
+    if (h[1] < 0) { h[0] = Math.random(); h[1] = 1; h[4] = pick(HEART_COLORS); }
+  }
+}
+
+function heartbeat(T) {
+  const p = frac(T / 1.15);     // lub-dub
+  return max(0, sin(p * PI / 0.16)) * (p < 0.16) + 0.6 * max(0, sin((p - 0.22) * PI / 0.16)) * (p > 0.22 && p < 0.38);
+}
+
+// ───────────── intro: stars, typed lines, a beating heart ─────────────
+function drawStars(T, dimmed) {
+  for (let i = 0; i < NUM_STARS; i++) {
+    const tw = sin(T * (0.6 + (i % 5) * 0.25) + i * 2.4);
+    if (tw < 0) continue;
+    plot(floor(frac(i * 0.7548 + 0.11) * cols), floor(frac(i * 0.5698 + 0.37) * rows), -60,
+      tw > 0.75 && !dimmed ? '+' : '·', tw > 0.75 ? 245 : 239);
+  }
+}
+
+// calls cb(col, row, x, y, v) for every cell inside the heart; x,y are heart-space coords
+function forHeart(T, th, cb) {
+  const pop = th < 0.7 ? 1 + 2.7 * (th / 0.7 - 1) ** 3 + 1.7 * (th / 0.7 - 1) ** 2 : 1;
+  const hh = min(rows * 0.2, cols * 0.14) * max(0.05, pop) * (1 + 0.09 * heartbeat(T));
+  const cx = cols / 2, cy = rows * 0.44;
+  for (let row = floor(cy - hh * 1.1); row <= cy + hh * 1.1; row++) {
+    const y = -(row + 0.5 - cy) / hh * 1.25 + 0.2;
+    for (let col = floor(cx - hh * 2); col <= cx + hh * 2; col++) {
+      const x = (col + 0.5 - cx) / (hh * 2) * 1.25;
+      const q = x * x + y * y - 1;
+      const v = q * q * q - x * x * y * y * y;
+      if (v <= 0) cb(col, row, x, y, v);
+    }
+  }
+  return hh;
+}
+
+function drawIntro(T) {
+  drawStars(T, false);
+  const t = T - introStart;
+  let acc = INTRO_LEAD;
+  for (const line of INTRO) {
+    const slot = line.length / INTRO_CPS + INTRO_HOLD;
+    if (t < acc + slot) {
+      const left = acc + slot - t;
+      texts.push({ str: line, y: 0.45, size: 'big', n: floor((t - acc) * INTRO_CPS), alpha: min(1, left / 0.5), color: i => 225 });
+      return;
+    }
+    acc += slot;
+  }
+  const th = t - introEnd;
+  const hh = forHeart(T, th, (col, row, x, y, v) => {
+    let b = 0.5 - 0.28 * x + 0.3 * y - (v > -0.06 ? 0.2 : 0);
+    if ((x + 0.42) ** 2 + (y - 0.55) ** 2 < 0.03) b = 0.99;   // little shine
+    plot(col, row, 0, HEART, HEART_PAL[(clamp01(b) * HEART_PAL.length) | 0]);
+  });
+  if (th > 1.3) {
+    texts.push({ str: TAP_HINT, row: rows * 0.44 + hh * 1.1 + 3, size: 'small', n: 99, alpha: 0.55 + 0.35 * sin(T * 3), color: i => 218 });
+  }
+}
+
+function openHeart(T) {
+  const cx = cols / 2, cy = rows * 0.44;
+  forHeart(T, 9, (col, row, x, y) => {
+    if (Math.random() > 0.45) return;
+    const sp = rand(5, 26);
+    const d = sqrt(x * x + y * y) || 1;
+    bursts.push([col, row, 2 * sp * x / d + rand(-3, 3), -sp * y / d * 0.8 - 3, rand(0.8, 1.9),
+      pick([HEART, HEART, HEART, '*', '+']), pick(HEART_PAL.slice(3))]);
+  });
+  phase = 'bouquet';
+  bouquetStart = T + 0.5;
+  bloomAt = bouquetStart + 1.3;
+}
+
+// ───────────── the bouquet ─────────────
+function drawBouquet(tg, tb) {
+  const { pts, flowers, babies, sparkles } = scene;
+  const grow = -0.55 + tg * 0.8;     // rises from the stems up
+  const scale = max(1, min((rows - 2) / 1.45, (cols - 2) / 3.7));
+  const sxs = scale * 2;
+  const cx = cols / 2;
+  const cy = (rows - 1.45 * scale) / 2 + 0.78 * scale;
+
+  const ang = tg * SPIN_SPEED;
+  const ca = cos(ang), sa = sin(ang), ct = cos(TILT), st = sin(TILT);
+  let PX = 0, PY = 0, PZ = 0, PF = 1;
+  const project = (x, y, z) => {
+    const xr = x * ca - z * sa, zr = x * sa + z * ca, yp = y - PIVOT_Y;
+    const yt = yp * ct - zr * st;
+    PZ = yp * st + zr * ct;
+    PF = CAM_DIST / (CAM_DIST - PZ);
+    PX = cx + xr * PF * sxs;
+    PY = cy - yt * PF * scale;
+  };
+
+  for (const p of pts) {
+    if (p[1] > grow) continue;
+    project(p[0], p[1], p[2]);
+    const nxr = p[3] * ca - p[5] * sa, nzr = p[3] * sa + p[5] * ca;
+    const nyt = p[4] * ct - nzr * st, nzt = p[4] * st + nzr * ct;
+    let dot = nxr * LX + nyt * LY + nzt * LZ;
+    if (p[8] && dot < 0) dot = -dot * 0.55;
+    const b = clamp01(0.25 + 0.75 * max(0, dot) + p[7]);
+    const pal = p[6];
+    plot(floor(PX), floor(PY), PZ, p[9] || SHADE[(b * SHADE.length) | 0], pal[(b * pal.length) | 0]);
+  }
+
+  for (let i = 0; i < flowers.length; i++) {
+    const [pos, kind, pal, cpal, nPet, R0, seed] = flowers[i];
+    const g = (tb - 0.13 * i) / 0.6;     // flowers pop open one after another
+    if (g <= 0.02) continue;
+    const R = g < 1 ? R0 * (1 + 2.7 * (g - 1) ** 3 + 1.7 * (g - 1) ** 2) : R0;
+    project(pos[0], pos[1], pos[2]);
+    const fx = PX, fy = PY, zt = PZ;
+    const rx = R * PF * sxs, ry = R * PF * scale;
+    const dim = -0.4 * (1 - min(1, max(0, (zt + 0.6) / 1.2)));
+    const rot = seed + ang * 0.7;
+    const petal = (col, row, z, b) => {
+      b = clamp01(b);
+      plot(col, row, z, PETAL_SHADE[(b * PETAL_SHADE.length) | 0], pal[(b * pal.length) | 0]);
+    };
+    for (let row = floor(fy - ry) - 1; row <= floor(fy + ry) + 1; row++) {
+      const dy = (row + 0.5 - fy) / ry;
+      for (let col = floor(fx - rx) - 1; col <= floor(fx + rx) + 1; col++) {
+        const dx = (col + 0.5 - fx) / rx;
+        if (kind === 'rose') {
+          const s = sqrt(dx * dx + dy * dy);
+          const ph = atan2(dy, dx) + rot;
+          if (s > 0.9 + 0.1 * abs(cos(2.5 * ph))) continue;
+          // spiral: each turn is a petal layer, dark at the crease, light at the lip
+          const fr = frac(s * 2.3 - ph / (2 * PI));
+          petal(col, row, zt + 0.04 * (1 - s), 0.3 + 0.6 * fr - 0.15 * dx - 0.2 * dy + dim - (s < 0.14 ? 0.2 : 0));
+        } else if (kind === 'lily') {
+          const s = sqrt(dx * dx + dy * dy);
+          if (s > 1) continue;
+          const c = abs(cos(3 * (atan2(dy, dx) + rot)));
+          if (s < 0.12) { plot(col, row, zt + 0.06, 'o', 190); continue; }
+          if (c < 0.35 && s > 0.2 && s < 0.42) { plot(col, row, zt + 0.06, "'", 208); continue; }
+          if (s > 0.18 + 0.82 * c ** 1.5) continue;
+          const stripe = c > 0.95 && s < 0.8 ? -0.3 : 0;
+          petal(col, row, zt + 0.04 * (1 - s), 0.72 - 0.2 * dx - 0.25 * dy + stripe + dim);
+        } else if (kind === 'disc' || kind === 'sun') {
+          const core = kind === 'sun' ? 0.42 : 0.3;
+          const s = sqrt(dx * dx + dy * dy);
+          if (s > 1) continue;
+          if (s < core) {
+            const b = clamp01(0.55 - 0.35 * dx - 0.35 * dy + dim);
+            plot(col, row, zt + 0.06, s < core * 0.57 ? '@' : 'o', cpal[(b * cpal.length) | 0]);
+            continue;
+          }
+          const ph = atan2(dy, dx);
+          const reach = core + 0.02 + (0.98 - core) * abs(cos(nPet * (ph + rot) / 2)) ** 0.7;
+          if (s > reach) continue;
+          const edge = s > reach - 0.14 ? -0.22 : 0;
+          petal(col, row, zt + 0.04 * (1 - s), 0.62 - 0.22 * dx - 0.28 * dy + 0.12 * s + edge + dim);
+        } else {   // tulip
+          const v = (1 - dy) / 2;
+          if (v < 0 || v > 1) continue;
+          const hw = 0.62 * sin(PI * 0.5 * min(1, v * 1.5 + 0.05));
+          if (hw <= 0 || abs(dx) > hw) continue;
+          const xn = dx / hw;
+          if (v > 0.72 + 0.28 * cos(1.5 * PI * xn) ** 2) continue;
+          const seam = abs(abs(xn) - 0.33) < 0.12 && v > 0.3 ? -0.25 : 0;
+          petal(col, row, zt + 0.03, 0.55 - 0.3 * xn + 0.1 * v + seam + dim);
+        }
+      }
+    }
+  }
+
+  for (const [x, y, z, phs] of babies) {
+    if (y > grow) continue;
+    project(x, y, z);
+    const star = sin(tg * 2 + phs) > 0.6;
+    plot(floor(PX), floor(PY), PZ + 0.02, star ? '*' : '·', star ? 231 : 255);
+  }
+  if (tg > 1.6) {
+    for (const [x, y, z, phs, speed] of sparkles) {
+      project(x, y, z);
+      const tw = sin(tg * speed + phs);
+      if (tw > 0.85) plot(floor(PX), floor(PY), PZ, '*', 231);
+      else if (tw > 0.4) plot(floor(PX), floor(PY), PZ, '+', 225);
+      else if (tw > 0) plot(floor(PX), floor(PY), PZ, '·', 218);
+    }
+  }
+}
+
+// the big heart around the bouquet once every bouquet has been seen
+function finalePoints(T, cb) {
+  const n = 150;
+  const hs = min((rows - 2) / 30, (cols - 4) / 66) * (1 + 0.05 * heartbeat(T));
+  const shown = floor(n * min(1, (T - finale) / 2.5));
+  for (let j = 0; j < shown; j++) {
+    const a = j / n * 2 * PI;
+    const hx = 16 * sin(a) ** 3;
+    const hy = 13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a);
+    cb(floor(cols / 2 + hx * hs * 2), floor(rows / 2 - (hy + 2.5) * hs), j);
+  }
+}
+
+function drawBouquetPhase(T, dt) {
+  const tg = T - bouquetStart, tb = T - bloomAt;
+  drawStars(T, true);
+  if (tg > 0) {
+    updateHearts(dt);
+    for (const [x, y, , phs, color] of hearts) {
+      const col = ((floor((x + 0.015 * sin(T * 1.2 + phs)) * cols) % cols) + cols) % cols;
+      plot(col, floor(y * rows), -50, HEART, color);
+    }
+    // petals of the current flower drifting down
+    const pals = VARIANTS[variant][2] || [PINK, YELLOW, PURPLE];
+    for (let i = 0; i < NUM_PETALS; i++) {
+      const k = tg * (0.05 + 0.03 * ((i * 7) % 5) / 4) + frac(i * 0.618);
+      if (k < 1) continue;      // each petal waits until it can enter from the top
+      const px = frac(i * 0.381 + 0.03 * sin(tg * 0.9 + i));
+      const pal = pals[i % pals.length];
+      plot(floor(px * cols), floor(frac(k) * rows), -49, ",'`"[i % 3], pal[pal.length - 2]);
+    }
+    if (finale !== null) {
+      if (T - finale > 9) {      // it beats for a while, then lets go
+        finalePoints(T, (col, row, j) => {
+          if (j % 2) bursts.push([col, row, rand(-8, 8), rand(-9, 1), rand(0.8, 1.8), HEART, MSG_COLORS[j % MSG_COLORS.length]]);
+        });
+        finale = null;
+        seen = new Set([variant]);
+      } else {
+        finalePoints(T, (col, row, j) => plot(col, row, -40, HEART, MSG_COLORS[(j + floor(T * 8)) % MSG_COLORS.length]));
+      }
+    }
+    drawBouquet(tg, tb);
+  }
+
+  const shift = floor(T * 6);
+  if (tg > 1) {
+    texts.push({ str: MESSAGE, slot: 'msg', size: 'mid', n: floor((tg - 1) * 12), alpha: 1, color: i => MSG_COLORS[(i + shift) % MSG_COLORS.length] });
+  }
+  const [line, , vPals] = VARIANTS[variant];
+  const lineColor = (vPals || [PINK])[0];
+  texts.push({ str: line, slot: 'line', size: 'small', n: floor(tb * 24), alpha: 1, color: i => lineColor[lineColor.length - 2] });
+  if (finale !== null) {
+    texts.push({ str: FINALE, slot: 'top', size: 'small', n: floor((T - finale) * 18), alpha: 1, color: i => MSG_COLORS[(i + shift) % MSG_COLORS.length] });
+  } else if (hinting && tg > 5) {
+    texts.push({ str: FLOWER_HINT, slot: 'top', size: 'small', n: 99, alpha: 0.45 + 0.25 * sin(T * 3), color: i => 250 });
+  }
+}
+
+// ───────────── taps ─────────────
+function tap(col, row) {
+  const T = performance.now() / 1000;
+  if (introStart === null) return;
+  if (phase === 'intro') {
+    const t = T - introStart;
+    if (t < introEnd) introStart = T - introEnd;     // skip the lines, show the heart
+    else if (t - introEnd > 0.5) openHeart(T);
+    return;
+  }
+  if (T - bloomAt < 0.9) { addBurst(col, row, 12); return; }   // still opening: just hearts
+  variant = (variant + 1) % VARIANTS.length;
+  scene = buildScene(variant);
+  seen.add(variant);
+  hinting = false;
+  bloomAt = T;
+  addBurst(col, row, 28);
+  if (finale === null && seen.size === VARIANTS.length) finale = T;
+}
+
+// ───────────── drawing to the page ─────────────
+const FONT = '"Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace';
+let canvas, ctx, W = 0, H = 0, dpr = 1, cw = 6, chh = 12, fontPx = 10, ox = 0, oy = 0;
+let ratio = 0.6, sizes = { big: 22, mid: 18, small: 15 }, slots = {};
+
+function resize() {
+  dpr = min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.font = `100px ${FONT}`;
+  ratio = ctx.measureText('M').width / 100 || 0.6;
+
+  const mid = max(15, min(24, W / 24));
+  sizes = { big: max(17, min(30, W / 19)), mid, small: max(13, mid * 0.82) };
+  const topPad = sizes.small * 2.2, bottomPad = mid * 3.9;
+  slots = { top: sizes.small * 1.3, msg: H - bottomPad + mid * 1.1, line: H - bottomPad + mid * 2.6 };
+
+  cw = max(3.9, min(10, W / 100, (H - topPad - bottomPad) / 92));
+  chh = cw * 2;
+  fontPx = cw / ratio;
+  const c = max(20, floor(W / cw)), r = max(12, floor((H - topPad - bottomPad) / chh));
+  ox = (W - c * cw) / 2; oy = topPad;
+  setGrid(c, r);
+}
+
+function paint() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.globalAlpha = 1;
+  ctx.font = `${fontPx}px ${FONT}`;
+  let last = -1;
+  for (let r = 0, i = 0; r < rows; r++) {
+    const y = oy + (r + 0.5) * chh;
+    for (let c = 0; c < cols; c++, i++) {
+      const ch = gch[i];
+      if (!ch) continue;
+      if (gco[i] !== last) { last = gco[i]; ctx.fillStyle = XTERM[last]; }
+      ctx.fillText(ch, ox + (c + 0.5) * cw, y);
+    }
+  }
+  // readable text on top of the grid, one character per step so it can be typed and colored
+  for (const t of texts) {
+    if (t.n <= 0 || t.alpha <= 0) continue;
+    const chars = Array.from(t.str);
+    let size = sizes[t.size];
+    size = min(size, (W - 24) / (chars.length * ratio));
+    const step = size * ratio;
+    const y = t.slot ? slots[t.slot] : t.row !== undefined ? oy + t.row * chh : oy + t.y * rows * chh;
+    ctx.font = `${size}px ${FONT}`;
+    ctx.globalAlpha = max(0, min(1, t.alpha));
+    const x0 = W / 2 - chars.length * step / 2 + step / 2;
+    for (let i = 0; i < chars.length && i < t.n; i++) {
+      if (chars[i] === ' ') continue;
+      ctx.fillStyle = XTERM[t.color(i)];
+      ctx.fillText(chars[i] === '♥' ? HEART : chars[i], x0 + i * step, y);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+let lastFrame = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now();     // same clock tap() uses
+  if (now - lastFrame < 1000 / FPS - 3) return;
+  const dt = min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const T = now / 1000;
+  if (introStart === null) introStart = T;
+
+  clearGrid();
+  texts = [];
+  if (phase === 'intro') drawIntro(T); else drawBouquetPhase(T, dt);
+  updateBursts(dt);
+  for (const [x, y, , , life, ch, color] of bursts) plot(floor(x), floor(y), 60, life > 0.3 ? ch : '·', color);
+  paint();
+}
+
+function boot() {
+  document.title = MESSAGE;
+  canvas = document.getElementById('c');
+  ctx = canvas.getContext('2d');
+  scene = buildScene(variant);
+  resize();
+  window.addEventListener('resize', resize);
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    tap(floor((e.clientX - ox) / cw), floor((e.clientY - oy) / chh));
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(floor(cols / 2), floor(rows / 3)); }
+  });
+  requestAnimationFrame(frame);
+}
+
+if (typeof document !== 'undefined') boot();
+</script>
+</body>
+</html>
