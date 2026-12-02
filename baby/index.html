@@ -33,8 +33,8 @@ const INTRO = [
 ];
 const TAP_HINT = 'tap the heart';
 const MESSAGE = `for ${NAME} ♥`;
-const FINALE = '♥ every single one is yours ♥';
-const FLOWER_HINT = 'tap the flowers';
+const FINALE = 'I could give you a thousand flowers, but none would ever be as beautiful as the smile you give';
+const FLOWER_HINT = 'drag to rotate · tap the flowers';
 
 const FPS = 30, SPIN_SPEED = 0.6, TILT = 0.30, CAM_DIST = 4.0;
 const NUM_HEARTS = 18, NUM_PETALS = 16, NUM_STARS = 46;
@@ -272,6 +272,8 @@ let variant = 0, scene = null;
 let bouquetStart = 0, bloomAt = 0;
 let hearts = [], bursts = [], texts = [];
 let seen = new Set([0]), finale = null, hinting = true;
+let dragAngle = 0, dragTilt = TILT, velAngle = 0;
+let isDragging = false, pointerDown = false, lastX = 0, lastY = 0, movedDist = 0;
 
 const INTRO_CPS = 13, INTRO_HOLD = 1.7, INTRO_LEAD = 0.7;
 const introEnd = INTRO.reduce((a, l) => a + l.length / INTRO_CPS + INTRO_HOLD, INTRO_LEAD);
@@ -373,8 +375,8 @@ function drawBouquet(tg, tb) {
   const cx = cols / 2;
   const cy = (rows - 1.45 * scale) / 2 + 0.78 * scale;
 
-  const ang = tg * SPIN_SPEED;
-  const ca = cos(ang), sa = sin(ang), ct = cos(TILT), st = sin(TILT);
+  const ang = dragAngle;
+  const ca = cos(ang), sa = sin(ang), ct = cos(dragTilt), st = sin(dragTilt);
   let PX = 0, PY = 0, PZ = 0, PF = 1;
   const project = (x, y, z) => {
     const xr = x * ca - z * sa, zr = x * sa + z * ca, yp = y - PIVOT_Y;
@@ -478,14 +480,20 @@ function drawBouquet(tg, tb) {
 
 // the big heart around the bouquet once every bouquet has been seen
 function finalePoints(T, cb) {
-  const n = 150;
+  const n = 180;
   const hs = min((rows - 2) / 30, (cols - 4) / 66) * (1 + 0.05 * heartbeat(T));
   const shown = floor(n * min(1, (T - finale) / 2.5));
+  const layers = [0.93, 0.965, 1.0, 1.035, 1.07];
   for (let j = 0; j < shown; j++) {
     const a = j / n * 2 * PI;
     const hx = 16 * sin(a) ** 3;
     const hy = 13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a);
-    cb(floor(cols / 2 + hx * hs * 2), floor(rows / 2 - (hy + 2.5) * hs), j);
+    for (const s of layers) {
+      const col = floor(cols / 2 + hx * hs * 2 * s);
+      const row = floor(rows / 2 - (hy * s + 2.5) * hs);
+      cb(col, row, j);
+      cb(col + 1, row, j);
+    }
   }
 }
 
@@ -508,15 +516,7 @@ function drawBouquetPhase(T, dt) {
       plot(floor(px * cols), floor(frac(k) * rows), -49, ",'`"[i % 3], pal[pal.length - 2]);
     }
     if (finale !== null) {
-      if (T - finale > 9) {      // it beats for a while, then lets go
-        finalePoints(T, (col, row, j) => {
-          if (j % 2) bursts.push([col, row, rand(-8, 8), rand(-9, 1), rand(0.8, 1.8), HEART, MSG_COLORS[j % MSG_COLORS.length]]);
-        });
-        finale = null;
-        seen = new Set([variant]);
-      } else {
-        finalePoints(T, (col, row, j) => plot(col, row, -40, HEART, MSG_COLORS[(j + floor(T * 8)) % MSG_COLORS.length]));
-      }
+      finalePoints(T, (col, row, j) => plot(col, row, -40, HEART, MSG_COLORS[(j + floor(T * 8)) % MSG_COLORS.length]));
     }
     drawBouquet(tg, tb);
   }
@@ -529,7 +529,16 @@ function drawBouquetPhase(T, dt) {
   const lineColor = (vPals || [PINK])[0];
   texts.push({ str: line, slot: 'line', size: 'small', n: floor(tb * 24), alpha: 1, color: i => lineColor[lineColor.length - 2] });
   if (finale !== null) {
-    texts.push({ str: FINALE, slot: 'top', size: 'small', n: floor((T - finale) * 18), alpha: 1, color: i => MSG_COLORS[(i + shift) % MSG_COLORS.length] });
+    const fn = floor((T - finale) * 26);
+    const comma = FINALE.indexOf(', ');
+    if (W < 680 && comma !== -1) {
+      const part1 = FINALE.slice(0, comma + 1);
+      const part2 = FINALE.slice(comma + 2);
+      texts.push({ str: part1, slot: 'top1', size: 'small', n: fn, alpha: 1, color: i => MSG_COLORS[(i + shift) % MSG_COLORS.length] });
+      texts.push({ str: part2, slot: 'top2', size: 'small', n: max(0, fn - part1.length), alpha: 1, color: i => MSG_COLORS[(i + shift) % MSG_COLORS.length] });
+    } else {
+      texts.push({ str: FINALE, slot: 'top', size: 'small', n: fn, alpha: 1, color: i => MSG_COLORS[(i + shift) % MSG_COLORS.length] });
+    }
   } else if (hinting && tg > 5) {
     texts.push({ str: FLOWER_HINT, slot: 'top', size: 'small', n: 99, alpha: 0.45 + 0.25 * sin(T * 3), color: i => 250 });
   }
@@ -545,14 +554,19 @@ function tap(col, row) {
     else if (t - introEnd > 0.5) openHeart(T);
     return;
   }
-  if (T - bloomAt < 0.9) { addBurst(col, row, 12); return; }   // still opening: just hearts
+  if (finale !== null || T - bloomAt < 0.9) { addBurst(col, row, 18); return; }   // locked at 10/10 or still opening: just hearts
   variant = (variant + 1) % VARIANTS.length;
   scene = buildScene(variant);
   seen.add(variant);
   hinting = false;
   bloomAt = T;
   addBurst(col, row, 28);
-  if (finale === null && seen.size === VARIANTS.length) finale = T;
+  if (finale === null && seen.size === VARIANTS.length) {
+    finale = T;
+    isDragging = false;
+    pointerDown = false;
+    velAngle = 0;
+  }
 }
 
 // ───────────── drawing to the page ─────────────
@@ -569,8 +583,15 @@ function resize() {
 
   const mid = max(15, min(24, W / 24));
   sizes = { big: max(17, min(30, W / 19)), mid, small: max(13, mid * 0.82) };
-  const topPad = sizes.small * 2.2, bottomPad = mid * 3.9;
-  slots = { top: sizes.small * 1.3, msg: H - bottomPad + mid * 1.1, line: H - bottomPad + mid * 2.6 };
+  const topPad = sizes.small * 3.1, bottomPad = mid * 4.5;
+  slots = {
+    top: sizes.small * 1.3,
+    top1: sizes.small * 1.15,
+    top2: sizes.small * 2.45,
+    msg: H - bottomPad + mid * 1.0,
+    line: H - bottomPad + mid * 2.35,
+    prog: H - mid * 0.75,
+  };
 
   cw = max(3.9, min(10, W / 100, (H - topPad - bottomPad) / 92));
   chh = cw * 2;
@@ -615,6 +636,30 @@ function paint() {
     }
   }
   ctx.globalAlpha = 1;
+  if (phase === 'bouquet') {
+    const total = VARIANTS.length;
+    const gap = 14;
+    const startDotX = W / 2 - ((total - 1) * gap) / 2 - 22;
+    const dotY = slots.prog;
+    for (let i = 0; i < total; i++) {
+      const x = startDotX + i * gap;
+      const isCurrent = i === variant;
+      const isSeen = seen.has(i);
+      ctx.beginPath();
+      ctx.arc(x, dotY, isCurrent ? 3.8 : 2.5, 0, PI * 2);
+      ctx.fillStyle = isCurrent ? '#ff8ec7' : isSeen ? '#d96ba3' : 'rgba(255,255,255,0.22)';
+      ctx.fill();
+      if (isCurrent) {
+        ctx.strokeStyle = 'rgba(255,220,240,0.9)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    ctx.font = `11px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255, 210, 232, 0.88)';
+    ctx.fillText(finale !== null ? `${total}/${total} ${HEART}` : `${variant + 1}/${total}`, startDotX + total * gap - 2, dotY + 0.5);
+  }
 }
 
 let lastFrame = 0;
@@ -626,6 +671,17 @@ function frame() {
   lastFrame = now;
   const T = now / 1000;
   if (introStart === null) introStart = T;
+
+  if (phase === 'bouquet') {
+    if (finale !== null) {
+      dragAngle += SPIN_SPEED * dt;
+      dragTilt += (TILT - dragTilt) * min(1, dt * 4);
+      velAngle = 0;
+    } else if (!isDragging) {
+      dragAngle += (SPIN_SPEED + velAngle) * dt;
+      velAngle *= Math.pow(0.08, dt);
+    }
+  }
 
   clearGrid();
   texts = [];
@@ -644,8 +700,37 @@ function boot() {
   window.addEventListener('resize', resize);
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
-    tap(floor((e.clientX - ox) / cw), floor((e.clientY - oy) / chh));
+    pointerDown = true;
+    isDragging = false;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    movedDist = 0;
+    velAngle = 0;
+    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
   });
+  canvas.addEventListener('pointermove', e => {
+    if (!pointerDown || phase !== 'bouquet' || finale !== null) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    movedDist += Math.hypot(dx, dy);
+    if (movedDist >= 6) {
+      isDragging = true;
+      dragAngle += dx * 0.012;
+      dragTilt = max(-0.15, min(0.85, dragTilt + dy * 0.008));
+      velAngle = dx * 0.25;
+    }
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (!isDragging && movedDist < 6) {
+      tap(floor((e.clientX - ox) / cw), floor((e.clientY - oy) / chh));
+    }
+    isDragging = false;
+  });
+  canvas.addEventListener('pointercancel', () => { pointerDown = false; isDragging = false; });
   window.addEventListener('keydown', e => {
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(floor(cols / 2), floor(rows / 3)); }
   });
