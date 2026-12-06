@@ -10,10 +10,10 @@ FPS = 24
 SPIN_SPEED = 0.6
 TILT = 0.30
 CAM_DIST = 4.0
-MESSAGE = "for you ♥"
+MESSAGE = "happy anniversary, Putri ♥"
 NUM_HEARTS = 18
 NUM_PETALS = 16
-FINALE = "♥ every single one is yours ♥"
+FINALE = "♥ another year with you, and still every single one is yours ♥"
 
 WHITE = [244, 248, 251, 254, 255, 231]
 PINK = [125, 162, 168, 205, 211, 218, 225]
@@ -29,7 +29,7 @@ RIBBON = [88, 125, 161, 197, 204, 211]
 HEART_COLORS = [161, 197, 204, 205, 211, 218]
 MSG_COLORS = [161, 168, 205, 211, 218, 225, 218, 211, 205, 168]
 SHADE = ".:-=+*%@"
-PETAL_SHADE = "+*#%"
+PETAL_SHADE = ".,-+*#%@"
 RESET = "\033[0m"
 PIVOT_Y = 0.2
 
@@ -38,29 +38,48 @@ _n = math.sqrt(sum(v * v for v in _L))
 LX, LY, LZ = (v / _n for v in _L)
 
 DISC_TYPES = [
-    (WHITE, GOLD_CENTER, 13),
-    (PINK, GOLD_CENTER, 8),
-    (RED, DARK_CENTER, 6),
-    (PURPLE, GOLD_CENTER, 7),
-    (YELLOW, DARK_CENTER, 12),
-    (ORANGE, DARK_CENTER, 9),
+    (WHITE, GOLD_CENTER, 18),
+    (PINK, GOLD_CENTER, 14),
+    (RED, DARK_CENTER, 10),
+    (PURPLE, GOLD_CENTER, 12),
+    (YELLOW, DARK_CENTER, 16),
+    (ORANGE, DARK_CENTER, 14),
 ]
 TULIP_COLORS = [RED, PINK, YELLOW]
+
+# Custom full bouquet composition: pink lilies, red roses, white daisies, lavender & soft accents
+MIX_SPEC = [
+    ("lily", PINK, GOLD_CENTER, 6, 1.30),
+    ("rose", RED, DARK_CENTER, 14, 1.16),
+    ("disc", WHITE, GOLD_CENTER, 18, 1.05),
+    ("rose", RED, DARK_CENTER, 14, 1.14),
+    ("lily", PINK, GOLD_CENTER, 6, 1.26),
+    ("lavender", PURPLE, GOLD_CENTER, 8, 1.12),
+    ("disc", WHITE, GOLD_CENTER, 18, 1.02),
+    ("rose", PINK, DARK_CENTER, 14, 1.10),
+    ("rose", RED, DARK_CENTER, 14, 1.14),
+    ("lily", PINK, GOLD_CENTER, 6, 1.24),
+    ("disc", WHITE, GOLD_CENTER, 18, 1.04),
+    ("lavender", PURPLE, GOLD_CENTER, 8, 1.10),
+    ("tulip", PINK, None, 0, 1.05),
+    ("rose", RED, DARK_CENTER, 14, 1.12),
+    ("disc", WHITE, GOLD_CENTER, 18, 1.00),
+    ("tulip", RED, None, 0, 1.05),
+]
 
 # (line typed under the bouquet, flower kind, petal palettes, size).
 # Click / space cycles; first is the default. Rewrite the lines in your own words.
 VARIANTS = [
+    ("pink lilies, red roses & daisies · happy anniversary ♥", "mix", [PINK, RED, WHITE, PURPLE], 1.15),
+    ("pink lilies · everything is softer with you", "lily", [PINK, WHITE, ORANGE], 1.28),
+    ("red roses · I love you", "rose", [RED], 1.15),
+    ("daisies · thank you for being my sunshine", "disc", [WHITE, YELLOW], 1.12),
+    ("pink roses · thank you for being you", "rose", [PINK], 1.15),
+    ("lavender · calm in every season with you", "lavender", [PURPLE], 1.15),
     ("sunflowers · because you are my sunshine", "sun", [YELLOW], 1.25),
-    ("lilies · everything is softer with you", "lily", [PINK, WHITE, ORANGE], 1.25),
-    ("red roses · I love you", "rose", [RED], 1.1),
-    ("pink roses · thank you for being you", "rose", [PINK], 1.1),
-    ("white roses · my always", "rose", [WHITE], 1.1),
-    ("yellow roses · my best friend, too", "rose", [YELLOW], 1.1),
-    ("peach roses · you still make me nervous", "rose", [ORANGE], 1.1),
-    ("lavender roses · it was love at first sight", "rose", [PURPLE], 1.1),
     ("every rose · one color was never enough", "rose",
-     [RED, PINK, WHITE, YELLOW, ORANGE, PURPLE], 1.1),
-    ("wildflowers · I would pick you every time", None, None, 1.0),
+     [RED, PINK, WHITE, YELLOW, ORANGE, PURPLE], 1.15),
+    ("wildflowers · I would pick you every time", None, [WHITE, PINK, PURPLE], 1.0),
 ]
 CLICK = re.compile(r"\x1b\[<0;(\d+);(\d+)M| ")
 
@@ -90,18 +109,18 @@ def build_scene(variant=0):
     pts = []
     neck = (0.0, -0.12, 0.0)
 
-    C, D = (0.0, 0.12, 0.0), 0.64
-    N = 10
+    C, D = (0.0, 0.14, 0.0), 0.66
+    N = 16
     golden = math.pi * (3 - math.sqrt(5))
     heads = []
     for i in range(N):
-        el = math.radians(88 - 60 * math.sqrt(i / (N - 1)))
+        el = math.radians(88 - 66 * math.sqrt(i / (N - 1)))
         az = i * golden
         d = (math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az))
-        pos = add(C, d, D * rnd.uniform(0.92, 1.05))
+        pos = add(C, d, D * rnd.uniform(0.92, 1.07))
         heads.append((pos, norm(d)))
 
-    tulip_slots = {3, 8}
+    tulip_slots = {3, 8, 13}
     flowers = []
     disc_i = 0
     for idx, (pos, axis) in enumerate(heads):
@@ -112,37 +131,46 @@ def build_scene(variant=0):
                  base[2] + (neck[2] - base[2]) * t)
             pts.append((p[0], p[1], p[2], axis[0], 0.0, axis[2], GREENS, -0.15, True, None))
 
-        if v_kind:
-            flowers.append((pos, v_kind, v_pals[idx % len(v_pals)], DARK_CENTER, 14,
+        if v_kind == "mix":
+            mk, mpal, mcpal, mnpet, msize = MIX_SPEC[idx % len(MIX_SPEC)]
+            flowers.append((pos, mk, mpal, mcpal or DARK_CENTER, mnpet,
+                            rnd.uniform(0.125, 0.145) * msize, rnd.uniform(0, 6.28)))
+        elif v_kind:
+            cpal = GOLD_CENTER if v_kind in ("disc", "lily", "lavender") else DARK_CENTER
+            n_pet = 18 if v_kind == "disc" else 14
+            flowers.append((pos, v_kind, v_pals[idx % len(v_pals)], cpal, n_pet,
                             rnd.uniform(0.12, 0.14) * v_size, rnd.uniform(0, 6.28)))
         elif idx in tulip_slots:
             n_t = len([k for k in tulip_slots if k < idx])
             flowers.append((pos, "tulip", TULIP_COLORS[n_t % len(TULIP_COLORS)], None, 0,
-                            0.11, rnd.uniform(0, 6.28)))
+                            0.115, rnd.uniform(0, 6.28)))
         else:
             petals, center, n_pet = DISC_TYPES[disc_i % len(DISC_TYPES)]
             disc_i += 1
             flowers.append((pos, "disc", petals, center, n_pet,
                             rnd.uniform(0.12, 0.14), rnd.uniform(0, 6.28)))
 
-    for i in range(8):
-        a = (i + 0.4) / 8 * 2 * math.pi
-        c, s = math.cos(a), math.sin(a)
-        base = (0.26 * c, 0.30, 0.26 * s)
-        d = norm((c, 0.15, s))
-        side = (-s, 0.0, c)
-        n = norm(cross(side, d))
-        L, W = 0.30, 0.07
-        for ti in range(32):
-            t = ti / 31
-            for wi in range(-5, 6):
-                w = wi / 5
-                curl = 0.025 * w * w
-                p = (base[0] + d[0] * L * t + side[0] * W * math.sin(math.pi * t) * w + n[0] * curl,
-                     base[1] + d[1] * L * t - 0.10 * t * t + n[1] * curl,
-                     base[2] + d[2] * L * t + side[2] * W * math.sin(math.pi * t) * w + n[2] * curl)
-                rib = -0.25 if wi == 0 else 0.0
-                pts.append((p[0], p[1], p[2], n[0], n[1], n[2], GREENS, rib, True, None))
+    for layer, (count, r_base, y_base, L, W, pitch) in enumerate((
+        (10, 0.27, 0.29, 0.33, 0.075, 0.12),
+        (8, 0.21, 0.34, 0.24, 0.052, 0.28),
+    )):
+        for i in range(count):
+            a = (i + 0.35 + layer * 0.5) / count * 2 * math.pi
+            c, s = math.cos(a), math.sin(a)
+            base = (r_base * c, y_base, r_base * s)
+            d = norm((c, pitch, s))
+            side = (-s, 0.0, c)
+            n = norm(cross(side, d))
+            for ti in range(32):
+                t = ti / 31
+                for wi in range(-5, 6):
+                    w = wi / 5
+                    curl = 0.025 * w * w
+                    p = (base[0] + d[0] * L * t + side[0] * W * math.sin(math.pi * t) * w + n[0] * curl,
+                         base[1] + d[1] * L * t - 0.10 * t * t + n[1] * curl,
+                         base[2] + d[2] * L * t + side[2] * W * math.sin(math.pi * t) * w + n[2] * curl)
+                    rib = -0.25 if wi == 0 else (0.08 if layer == 1 else 0.0)
+                    pts.append((p[0], p[1], p[2], n[0], n[1], n[2], GREENS, rib, True, None))
 
     y0, y1, r0, r1 = -0.20, 0.30, 0.06, 0.36
     k = (r1 - r0) / (y1 - y0)
@@ -193,12 +221,18 @@ def build_scene(variant=0):
         pts.append((dx, by, knot[2] + 0.02, 0, 0, 1, RIBBON, 0.2, True, "@"))
 
     babies = []
-    for _ in range(90):
+    for _ in range(26):
         a = rnd.random() * 2 * math.pi
-        el = rnd.uniform(0.3, 1.4)
-        rr = rnd.uniform(0.40, 0.58)
-        babies.append((rr * math.cos(a) * math.cos(el), C[1] + rr * math.sin(el),
-                       rr * math.sin(a) * math.cos(el), rnd.uniform(0, 6.28)))
+        el = rnd.uniform(0.28, 1.42)
+        rr = rnd.uniform(0.42, 0.62)
+        cx0 = rr * math.cos(a) * math.cos(el)
+        cy0 = C[1] + rr * math.sin(el)
+        cz0 = rr * math.sin(a) * math.cos(el)
+        for _ in range(6):
+            babies.append((cx0 + rnd.uniform(-0.045, 0.045),
+                           cy0 + rnd.uniform(-0.035, 0.045),
+                           cz0 + rnd.uniform(-0.045, 0.045),
+                           rnd.uniform(0, 6.28)))
 
     sparkles = []
     for _ in range(30):
@@ -381,65 +415,107 @@ def render(scene, t, cols, rows, hearts, variant=0, tb=99.0, bursts=(), finale=N
                 if kind == "rose":
                     s = math.sqrt(dx * dx + dy * dy)
                     ph = math.atan2(dy, dx) + rot
-                    if s > 0.9 + 0.1 * abs(math.cos(2.5 * ph)):
+                    rim = 0.86 + 0.10 * abs(math.cos(2.5 * ph)) + 0.04 * math.sin(7 * ph)
+                    if s > rim:
                         continue
-                    # spiral: each turn is a petal layer, dark at the crease, light at the lip
-                    fr = (s * 2.3 - ph / (2 * math.pi)) % 1.0
-                    b = 0.3 + 0.6 * fr - 0.15 * dx - 0.2 * dy + dim - (0.2 if s < 0.14 else 0.0)
+                    if s < 0.14:
+                        b = 0.18 + 0.25 * (s / 0.14) - 0.12 * dx - 0.15 * dy + dim
+                        b = min(0.999, max(0.0, b))
+                        plot(col, row, zt + 0.05, "@", pal[int(b * len(pal))])
+                        continue
+                    # multi-layer spiral petals with crisp lip highlights & deep creases
+                    fr = (s * 3.1 - ph / (2 * math.pi) + 0.06 * math.sin(5 * ph)) % 1.0
+                    lip = fr ** 1.35
+                    b = 0.20 + 0.68 * lip - 0.16 * dx - 0.22 * dy + dim + (0.08 if s > rim - 0.10 else 0.0)
                     b = min(0.999, max(0.0, b))
-                    plot(col, row, zt + 0.04 * (1 - s),
-                         PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
+                    ch = PETAL_SHADE[int(b * len(PETAL_SHADE))]
+                    if fr > 0.88:
+                        ch = ")" if dx > 0 else "("
+                    plot(col, row, zt + 0.04 * (1 - s) + 0.015 * lip, ch, pal[int(b * len(pal))])
                 elif kind == "lily":
                     s = math.sqrt(dx * dx + dy * dy)
                     if s > 1.0:
                         continue
-                    c = abs(math.cos(3 * (math.atan2(dy, dx) + rot)))
-                    if s < 0.12:
-                        plot(col, row, zt + 0.06, "o", 190)
+                    th = math.atan2(dy, dx) + rot
+                    c_in = abs(math.cos(3 * th))
+                    c_out = abs(math.cos(3 * (th + math.pi / 6)))
+                    in_petal = s <= 0.20 + 0.80 * (c_in ** 1.4)
+                    out_petal = s <= 0.16 + 0.76 * (c_out ** 1.55)
+                    if s < 0.10:
+                        plot(col, row, zt + 0.07, "o", 190)
                         continue
-                    if c < 0.35 and 0.2 < s < 0.42:
-                        plot(col, row, zt + 0.06, "'", 208)
+                    # 6 radiating stamens with golden-amber anthers
+                    stamen = abs(math.sin(3 * th)) < 0.22
+                    if stamen and 0.14 < s < 0.44:
+                        plot(col, row, zt + 0.065, "*" if s > 0.35 else "~", 208 if s > 0.35 else 220)
                         continue
-                    if s > 0.18 + 0.82 * c ** 1.5:
+                    if not in_petal and not out_petal:
                         continue
-                    stripe = -0.3 if c > 0.95 and s < 0.8 else 0.0
-                    b = 0.72 - 0.2 * dx - 0.25 * dy + stripe + dim
+                    c = c_in if in_petal else c_out
+                    layer_dim = 0.0 if in_petal else -0.18
+                    stripe = -0.28 if c > 0.93 and s < 0.82 else 0.0
+                    freckle = 0.20 < s < 0.46 and c > 0.55 and int((dx * 17 + dy * 23) * 10) % 7 == 0
+                    edge = 0.14 if c < 0.55 else 0.0
+                    b = 0.66 - 0.18 * dx - 0.22 * dy + stripe + edge + layer_dim + dim
                     b = min(0.999, max(0.0, b))
-                    plot(col, row, zt + 0.04 * (1 - s),
-                         PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
+                    ch = ":" if freckle else PETAL_SHADE[int(b * len(PETAL_SHADE))]
+                    col_idx = pal[0] if freckle else pal[int(b * len(pal))]
+                    plot(col, row, zt + (0.045 if in_petal else 0.025) * (1 - s), ch, col_idx)
                 elif kind in ("disc", "sun"):
-                    core = 0.42 if kind == "sun" else 0.3
+                    core = 0.42 if kind == "sun" else 0.31
                     s = math.sqrt(dx * dx + dy * dy)
                     if s > 1.0:
                         continue
                     if s < core:
-                        b = 0.55 - 0.35 * dx - 0.35 * dy + dim
+                        b = 0.58 - 0.32 * dx - 0.32 * dy + dim
                         b = min(0.999, max(0.0, b))
-                        plot(col, row, zt + 0.06, "@" if s < core * 0.57 else "o", cpal[int(b * len(cpal))])
+                        ch = "@" if s < core * 0.45 else ("O" if s < core * 0.78 else "o")
+                        plot(col, row, zt + 0.06, ch, cpal[int(b * len(cpal))])
                         continue
                     ph = math.atan2(dy, dx)
-                    reach = core + 0.02 + (0.98 - core) * abs(math.cos(n_pet * (ph + rot) / 2)) ** 0.7
+                    wave = abs(math.cos(n_pet * (ph + rot) / 2))
+                    reach = core + 0.02 + (0.98 - core) * (wave ** 0.58)
                     if s > reach:
                         continue
-                    edge = -0.22 if s > reach - 0.14 else 0.0
-                    b = 0.62 - 0.22 * dx - 0.28 * dy + 0.12 * s + edge + dim
+                    gap = -0.18 if wave < 0.35 else 0.0
+                    tip = 0.10 if s > reach - 0.12 else (-0.12 if s < core + 0.08 else 0.0)
+                    b = 0.64 - 0.20 * dx - 0.24 * dy + 0.10 * s + gap + tip + dim
                     b = min(0.999, max(0.0, b))
                     plot(col, row, zt + 0.04 * (1 - s),
                          PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
+                elif kind == "lavender":
+                    # tall slender spike of clustered violet florets
+                    v = (1 - dy) / 2
+                    if v < 0.05 or v > 0.98:
+                        continue
+                    taper = 0.42 * math.sin(math.pi * v) * (1.0 - 0.25 * v)
+                    if abs(dx) > taper + 0.12:
+                        continue
+                    cluster = math.sin(v * 24 + rot) * math.cos(dx * 16)
+                    if abs(dx) > taper and cluster < 0.15:
+                        continue
+                    if abs(dx) < 0.07 and v < 0.85 and cluster < -0.2:
+                        plot(col, row, zt + 0.01, "|", GREENS[3])
+                        continue
+                    b = 0.50 + 0.35 * cluster - 0.2 * dx + 0.15 * v + dim
+                    b = min(0.999, max(0.0, b))
+                    ch = "*" if cluster > 0.45 else ("o" if cluster > 0.0 else "+")
+                    plot(col, row, zt + 0.035 + 0.015 * cluster, ch, pal[int(b * len(pal))])
                 else:
                     v = (1 - dy) / 2
                     if v < 0 or v > 1:
                         continue
-                    hw = 0.62 * math.sin(math.pi * 0.5 * min(1.0, v * 1.5 + 0.05))
+                    hw = 0.64 * math.sin(math.pi * 0.5 * min(1.0, v * 1.5 + 0.05))
                     if hw <= 0 or abs(dx) > hw:
                         continue
                     xn = dx / hw
                     if v > 0.72 + 0.28 * math.cos(1.5 * math.pi * xn) ** 2:
                         continue
-                    seam = -0.25 if abs(abs(xn) - 0.33) < 0.12 and v > 0.3 else 0.0
-                    b = 0.55 - 0.3 * xn + 0.1 * v + seam + dim
+                    seam = -0.26 if abs(abs(xn) - 0.34) < 0.11 and v > 0.25 else 0.0
+                    cup = 0.12 * (1 - xn * xn)
+                    b = 0.52 - 0.28 * xn + 0.12 * v + cup + seam + dim
                     b = min(0.999, max(0.0, b))
-                    plot(col, row, zt + 0.03,
+                    plot(col, row, zt + 0.03 + 0.02 * (1 - abs(xn)),
                          PETAL_SHADE[int(b * len(PETAL_SHADE))], pal[int(b * len(pal))])
 
     for x, y, z, phase in babies:

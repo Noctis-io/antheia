@@ -27,13 +27,13 @@ const NAME = (params.get('name') || 'Putri').slice(0, 24);   // or open  ...?nam
 
 // typed one at a time on the dark screen before the heart appears
 const INTRO = [
-  `hi ${NAME}`,
+  `happy anniversary, ${NAME}`,
   'real flowers only last a week',
   "so I made you some that won't",
 ];
 const TAP_HINT = 'tap the heart';
-const MESSAGE = `for ${NAME} ♥`;
-const FINALE = 'I could give you a thousand flowers, but none would ever be as beautiful as the smile you give';
+const MESSAGE = `happy anniversary, ${NAME} ♥`;
+const FINALE = 'every year with you, I still fall for you all over again ♥';
 const FLOWER_HINT = 'drag to rotate · tap the flowers';
 
 const FPS = 30, SPIN_SPEED = 0.6, TILT = 0.30, CAM_DIST = 4.0;
@@ -55,28 +55,47 @@ const HEART_COLORS = [161, 197, 204, 205, 211, 218];
 const HEART_PAL = [52, 88, 125, 161, 197, 204, 211, 218, 225];
 const MSG_COLORS = [161, 168, 205, 211, 218, 225, 218, 211, 205, 168];
 const SHADE = '.:-=+*%@';
-const PETAL_SHADE = '+*#%';
+const PETAL_SHADE = '.,-+*#%@';
 const HEART = '♥\uFE0E';           // FE0E keeps phones from turning it into an emoji
 const PIVOT_Y = 0.2;
 
 const DISC_TYPES = [
-  [WHITE, GOLD_CENTER, 13], [PINK, GOLD_CENTER, 8], [RED, DARK_CENTER, 6],
-  [PURPLE, GOLD_CENTER, 7], [YELLOW, DARK_CENTER, 12], [ORANGE, DARK_CENTER, 9],
+  [WHITE, GOLD_CENTER, 18], [PINK, GOLD_CENTER, 14], [RED, DARK_CENTER, 10],
+  [PURPLE, GOLD_CENTER, 12], [YELLOW, DARK_CENTER, 16], [ORANGE, DARK_CENTER, 14],
 ];
 const TULIP_COLORS = [RED, PINK, YELLOW];
 
+// Custom full bouquet: pink lilies, red roses, white daisies, lavender & soft accents
+const MIX_SPEC = [
+  ['lily', PINK, GOLD_CENTER, 6, 1.30],
+  ['rose', RED, DARK_CENTER, 14, 1.16],
+  ['disc', WHITE, GOLD_CENTER, 18, 1.05],
+  ['rose', RED, DARK_CENTER, 14, 1.14],
+  ['lily', PINK, GOLD_CENTER, 6, 1.26],
+  ['lavender', PURPLE, GOLD_CENTER, 8, 1.12],
+  ['disc', WHITE, GOLD_CENTER, 18, 1.02],
+  ['rose', PINK, DARK_CENTER, 14, 1.10],
+  ['rose', RED, DARK_CENTER, 14, 1.14],
+  ['lily', PINK, GOLD_CENTER, 6, 1.24],
+  ['disc', WHITE, GOLD_CENTER, 18, 1.04],
+  ['lavender', PURPLE, GOLD_CENTER, 8, 1.10],
+  ['tulip', PINK, null, 0, 1.05],
+  ['rose', RED, DARK_CENTER, 14, 1.12],
+  ['disc', WHITE, GOLD_CENTER, 18, 1.00],
+  ['tulip', RED, null, 0, 1.05],
+];
+
 // [line typed under the bouquet, flower kind, petal palettes, size] — first one shows first
 const VARIANTS = [
+  ['pink lilies, red roses & daisies · happy anniversary ♥', 'mix', [PINK, RED, WHITE, PURPLE], 1.15],
+  ['pink lilies · everything is softer with you', 'lily', [PINK, WHITE, ORANGE], 1.28],
+  ['red roses · I love you', 'rose', [RED], 1.15],
+  ['daisies · thank you for being my sunshine', 'disc', [WHITE, YELLOW], 1.12],
+  ['pink roses · thank you for being you', 'rose', [PINK], 1.15],
+  ['lavender · calm in every season with you', 'lavender', [PURPLE], 1.15],
   ['sunflowers · because you are my sunshine', 'sun', [YELLOW], 1.25],
-  ['lilies · everything is softer with you', 'lily', [PINK, WHITE, ORANGE], 1.25],
-  ['red roses · I love you', 'rose', [RED], 1.1],
-  ['pink roses · thank you for being you', 'rose', [PINK], 1.1],
-  ['white roses · my always', 'rose', [WHITE], 1.1],
-  ['yellow roses · my best friend, too', 'rose', [YELLOW], 1.1],
-  ['peach roses · you still make me nervous', 'rose', [ORANGE], 1.1],
-  ['lavender roses · it was love at first sight', 'rose', [PURPLE], 1.1],
-  ['every rose · one color was never enough', 'rose', [RED, PINK, WHITE, YELLOW, ORANGE, PURPLE], 1.1],
-  ['wildflowers · I would pick you every time', null, null, 1.0],
+  ['every rose · one color was never enough', 'rose', [RED, PINK, WHITE, YELLOW, ORANGE, PURPLE], 1.15],
+  ['wildflowers · I would pick you every time', null, [WHITE, PINK, PURPLE], 1.0],
 ];
 
 // xterm 256-color palette → css
@@ -124,17 +143,17 @@ function buildScene(variant) {
   const pts = [];
   const neck = [0, -0.12, 0];
 
-  const C = [0, 0.12, 0], D = 0.64, N = 10;
+  const C = [0, 0.14, 0], D = 0.66, N = 16;
   const golden = PI * (3 - sqrt(5));
   const heads = [];
   for (let i = 0; i < N; i++) {
-    const el = (88 - 60 * sqrt(i / (N - 1))) * PI / 180;
+    const el = (88 - 66 * sqrt(i / (N - 1))) * PI / 180;
     const az = i * golden;
     const d = [cos(el) * cos(az), sin(el), cos(el) * sin(az)];
-    heads.push([addv(C, d, D * uni(0.92, 1.05)), norm(d)]);
+    heads.push([addv(C, d, D * uni(0.92, 1.07)), norm(d)]);
   }
 
-  const tulipSlots = [3, 8];
+  const tulipSlots = [3, 8, 13];
   const flowers = [];
   let discI = 0;
   heads.forEach(([pos, axis], idx) => {
@@ -144,38 +163,49 @@ function buildScene(variant) {
       pts.push([base[0] + (neck[0] - base[0]) * t, base[1] + (neck[1] - base[1]) * t,
         base[2] + (neck[2] - base[2]) * t, axis[0], 0, axis[2], GREENS, -0.15, true, null]);
     }
-    if (vKind) {
-      flowers.push([pos, vKind, vPals[idx % vPals.length], DARK_CENTER, 14,
+    if (vKind === 'mix') {
+      const [mk, mpal, mcpal, mnpet, msize] = MIX_SPEC[idx % MIX_SPEC.length];
+      flowers.push([pos, mk, mpal, mcpal || DARK_CENTER, mnpet,
+        uni(0.125, 0.145) * msize, uni(0, 6.28)]);
+    } else if (vKind) {
+      const cpal = (vKind === 'disc' || vKind === 'lily' || vKind === 'lavender') ? GOLD_CENTER : DARK_CENTER;
+      const nPet = vKind === 'disc' ? 18 : 14;
+      flowers.push([pos, vKind, vPals[idx % vPals.length], cpal, nPet,
         uni(0.12, 0.14) * vSize, uni(0, 6.28)]);
     } else if (tulipSlots.includes(idx)) {
       const nT = tulipSlots.filter(k => k < idx).length;
-      flowers.push([pos, 'tulip', TULIP_COLORS[nT % TULIP_COLORS.length], null, 0, 0.11, uni(0, 6.28)]);
+      flowers.push([pos, 'tulip', TULIP_COLORS[nT % TULIP_COLORS.length], null, 0, 0.115, uni(0, 6.28)]);
     } else {
       const [petals, center, nPet] = DISC_TYPES[discI++ % DISC_TYPES.length];
       flowers.push([pos, 'disc', petals, center, nPet, uni(0.12, 0.14), uni(0, 6.28)]);
     }
   });
 
-  // leaves
-  for (let i = 0; i < 8; i++) {
-    const a = (i + 0.4) / 8 * 2 * PI;
-    const c = cos(a), s = sin(a);
-    const base = [0.26 * c, 0.30, 0.26 * s];
-    const d = norm([c, 0.15, s]);
-    const side = [-s, 0, c];
-    const n = norm(cross(side, d));
-    const L = 0.30, W = 0.07;
-    for (let ti = 0; ti < 32; ti++) {
-      const t = ti / 31;
-      for (let wi = -5; wi <= 5; wi++) {
-        const w = wi / 5, curl = 0.025 * w * w, sw = W * sin(PI * t) * w;
-        pts.push([base[0] + d[0] * L * t + side[0] * sw + n[0] * curl,
-          base[1] + d[1] * L * t - 0.10 * t * t + n[1] * curl,
-          base[2] + d[2] * L * t + side[2] * sw + n[2] * curl,
-          n[0], n[1], n[2], GREENS, wi === 0 ? -0.25 : 0, true, null]);
+  // 2-layer lush foliage (outer broad leaves + inner eucalyptus collar)
+  const leafLayers = [
+    [10, 0.27, 0.29, 0.33, 0.075, 0.12],
+    [8, 0.21, 0.34, 0.24, 0.052, 0.28],
+  ];
+  leafLayers.forEach(([count, rBase, yBase, L, W, pitch], layer) => {
+    for (let i = 0; i < count; i++) {
+      const a = (i + 0.35 + layer * 0.5) / count * 2 * PI;
+      const c = cos(a), s = sin(a);
+      const base = [rBase * c, yBase, rBase * s];
+      const d = norm([c, pitch, s]);
+      const side = [-s, 0, c];
+      const n = norm(cross(side, d));
+      for (let ti = 0; ti < 32; ti++) {
+        const t = ti / 31;
+        for (let wi = -5; wi <= 5; wi++) {
+          const w = wi / 5, curl = 0.025 * w * w, sw = W * sin(PI * t) * w;
+          pts.push([base[0] + d[0] * L * t + side[0] * sw + n[0] * curl,
+            base[1] + d[1] * L * t - 0.10 * t * t + n[1] * curl,
+            base[2] + d[2] * L * t + side[2] * sw + n[2] * curl,
+            n[0], n[1], n[2], GREENS, wi === 0 ? -0.25 : (layer === 1 ? 0.08 : 0), true, null]);
+        }
       }
     }
-  }
+  });
 
   // paper wrap
   const y0 = -0.20, y1 = 0.30, r0 = 0.06, r1 = 0.36;
@@ -236,9 +266,12 @@ function buildScene(variant) {
   for (const dx of [-0.01, 0, 0.01]) pts.push([dx, by, knot[2] + 0.02, 0, 0, 1, RIBBON, 0.2, true, '@']);
 
   const babies = [];
-  for (let i = 0; i < 90; i++) {
-    const a = rnd() * 2 * PI, el = uni(0.3, 1.4), rr = uni(0.40, 0.58);
-    babies.push([rr * cos(a) * cos(el), C[1] + rr * sin(el), rr * sin(a) * cos(el), uni(0, 6.28)]);
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * 2 * PI, el = uni(0.28, 1.42), rr = uni(0.42, 0.62);
+    const cx0 = rr * cos(a) * cos(el), cy0 = C[1] + rr * sin(el), cz0 = rr * sin(a) * cos(el);
+    for (let k = 0; k < 6; k++) {
+      babies.push([cx0 + uni(-0.045, 0.045), cy0 + uni(-0.035, 0.045), cz0 + uni(-0.045, 0.045), uni(0, 6.28)]);
+    }
   }
   const sparkles = [];
   for (let i = 0; i < 30; i++) {
@@ -420,42 +453,84 @@ function drawBouquet(tg, tb) {
         if (kind === 'rose') {
           const s = sqrt(dx * dx + dy * dy);
           const ph = atan2(dy, dx) + rot;
-          if (s > 0.9 + 0.1 * abs(cos(2.5 * ph))) continue;
-          // spiral: each turn is a petal layer, dark at the crease, light at the lip
-          const fr = frac(s * 2.3 - ph / (2 * PI));
-          petal(col, row, zt + 0.04 * (1 - s), 0.3 + 0.6 * fr - 0.15 * dx - 0.2 * dy + dim - (s < 0.14 ? 0.2 : 0));
+          const rim = 0.86 + 0.10 * abs(cos(2.5 * ph)) + 0.04 * sin(7 * ph);
+          if (s > rim) continue;
+          if (s < 0.14) {
+            const b = clamp01(0.18 + 0.25 * (s / 0.14) - 0.12 * dx - 0.15 * dy + dim);
+            plot(col, row, zt + 0.05, '@', pal[(b * pal.length) | 0]);
+            continue;
+          }
+          // multi-layer spiral petals with crisp lip highlights & deep creases
+          const fr = frac(s * 3.1 - ph / (2 * PI) + 0.06 * sin(5 * ph));
+          const lip = fr ** 1.35;
+          const b = clamp01(0.20 + 0.68 * lip - 0.16 * dx - 0.22 * dy + dim + (s > rim - 0.10 ? 0.08 : 0));
+          let ch = PETAL_SHADE[(b * PETAL_SHADE.length) | 0];
+          if (fr > 0.88) ch = dx > 0 ? ')' : '(';
+          plot(col, row, zt + 0.04 * (1 - s) + 0.015 * lip, ch, pal[(b * pal.length) | 0]);
         } else if (kind === 'lily') {
           const s = sqrt(dx * dx + dy * dy);
           if (s > 1) continue;
-          const c = abs(cos(3 * (atan2(dy, dx) + rot)));
-          if (s < 0.12) { plot(col, row, zt + 0.06, 'o', 190); continue; }
-          if (c < 0.35 && s > 0.2 && s < 0.42) { plot(col, row, zt + 0.06, "'", 208); continue; }
-          if (s > 0.18 + 0.82 * c ** 1.5) continue;
-          const stripe = c > 0.95 && s < 0.8 ? -0.3 : 0;
-          petal(col, row, zt + 0.04 * (1 - s), 0.72 - 0.2 * dx - 0.25 * dy + stripe + dim);
+          const th = atan2(dy, dx) + rot;
+          const cIn = abs(cos(3 * th));
+          const cOut = abs(cos(3 * (th + PI / 6)));
+          const inPetal = s <= 0.20 + 0.80 * (cIn ** 1.4);
+          const outPetal = s <= 0.16 + 0.76 * (cOut ** 1.55);
+          if (s < 0.10) { plot(col, row, zt + 0.07, 'o', 190); continue; }
+          if (abs(sin(3 * th)) < 0.22 && s > 0.14 && s < 0.44) {
+            plot(col, row, zt + 0.065, s > 0.35 ? '*' : '~', s > 0.35 ? 208 : 220);
+            continue;
+          }
+          if (!inPetal && !outPetal) continue;
+          const c = inPetal ? cIn : cOut;
+          const layerDim = inPetal ? 0 : -0.18;
+          const stripe = c > 0.93 && s < 0.82 ? -0.28 : 0;
+          const freckle = s > 0.20 && s < 0.46 && c > 0.55 && (((dx * 17 + dy * 23) * 10) | 0) % 7 === 0;
+          const edge = c < 0.55 ? 0.14 : 0;
+          const b = clamp01(0.66 - 0.18 * dx - 0.22 * dy + stripe + edge + layerDim + dim);
+          const ch = freckle ? ':' : PETAL_SHADE[(b * PETAL_SHADE.length) | 0];
+          const colIdx = freckle ? pal[0] : pal[(b * pal.length) | 0];
+          plot(col, row, zt + (inPetal ? 0.045 : 0.025) * (1 - s), ch, colIdx);
         } else if (kind === 'disc' || kind === 'sun') {
-          const core = kind === 'sun' ? 0.42 : 0.3;
+          const core = kind === 'sun' ? 0.42 : 0.31;
           const s = sqrt(dx * dx + dy * dy);
           if (s > 1) continue;
           if (s < core) {
-            const b = clamp01(0.55 - 0.35 * dx - 0.35 * dy + dim);
-            plot(col, row, zt + 0.06, s < core * 0.57 ? '@' : 'o', cpal[(b * cpal.length) | 0]);
+            const b = clamp01(0.58 - 0.32 * dx - 0.32 * dy + dim);
+            const ch = s < core * 0.45 ? '@' : (s < core * 0.78 ? 'O' : 'o');
+            plot(col, row, zt + 0.06, ch, cpal[(b * cpal.length) | 0]);
             continue;
           }
           const ph = atan2(dy, dx);
-          const reach = core + 0.02 + (0.98 - core) * abs(cos(nPet * (ph + rot) / 2)) ** 0.7;
+          const wave = abs(cos(nPet * (ph + rot) / 2));
+          const reach = core + 0.02 + (0.98 - core) * (wave ** 0.58);
           if (s > reach) continue;
-          const edge = s > reach - 0.14 ? -0.22 : 0;
-          petal(col, row, zt + 0.04 * (1 - s), 0.62 - 0.22 * dx - 0.28 * dy + 0.12 * s + edge + dim);
+          const gap = wave < 0.35 ? -0.18 : 0;
+          const tip = s > reach - 0.12 ? 0.10 : (s < core + 0.08 ? -0.12 : 0);
+          petal(col, row, zt + 0.04 * (1 - s), 0.64 - 0.20 * dx - 0.24 * dy + 0.10 * s + gap + tip + dim);
+        } else if (kind === 'lavender') {
+          const v = (1 - dy) / 2;
+          if (v < 0.05 || v > 0.98) continue;
+          const taper = 0.42 * sin(PI * v) * (1 - 0.25 * v);
+          if (abs(dx) > taper + 0.12) continue;
+          const cluster = sin(v * 24 + rot) * cos(dx * 16);
+          if (abs(dx) > taper && cluster < 0.15) continue;
+          if (abs(dx) < 0.07 && v < 0.85 && cluster < -0.2) {
+            plot(col, row, zt + 0.01, '|', GREENS[3]);
+            continue;
+          }
+          const b = clamp01(0.50 + 0.35 * cluster - 0.2 * dx + 0.15 * v + dim);
+          const ch = cluster > 0.45 ? '*' : (cluster > 0 ? 'o' : '+');
+          plot(col, row, zt + 0.035 + 0.015 * cluster, ch, pal[(b * pal.length) | 0]);
         } else {   // tulip
           const v = (1 - dy) / 2;
           if (v < 0 || v > 1) continue;
-          const hw = 0.62 * sin(PI * 0.5 * min(1, v * 1.5 + 0.05));
+          const hw = 0.64 * sin(PI * 0.5 * min(1, v * 1.5 + 0.05));
           if (hw <= 0 || abs(dx) > hw) continue;
           const xn = dx / hw;
           if (v > 0.72 + 0.28 * cos(1.5 * PI * xn) ** 2) continue;
-          const seam = abs(abs(xn) - 0.33) < 0.12 && v > 0.3 ? -0.25 : 0;
-          petal(col, row, zt + 0.03, 0.55 - 0.3 * xn + 0.1 * v + seam + dim);
+          const seam = abs(abs(xn) - 0.34) < 0.11 && v > 0.25 ? -0.26 : 0;
+          const cup = 0.12 * (1 - xn * xn);
+          petal(col, row, zt + 0.03 + 0.02 * (1 - abs(xn)), 0.52 - 0.28 * xn + 0.12 * v + cup + seam + dim);
         }
       }
     }
